@@ -124,3 +124,23 @@ fn iterator_handles_long_invalid_prefix_without_recursion() {
     assert_eq!(iter.next().unwrap().unwrap(), mime::TEXT_PLAIN);
     assert_eq!(iter.next(), None);
 }
+
+#[test]
+fn empty_quoted_parameter_value_is_accepted() {
+    // RFC 7231 has `parameter = token "=" ( token / quoted-string )`, and a
+    // quoted-string may contain zero characters. Browsers send `filename=""`
+    // for an empty file input, so these have to parse.
+    let mime: Mime = "multipart/form-data; boundary=x; filename=\"\""
+        .parse()
+        .unwrap();
+    assert_eq!(mime.get_param("filename").unwrap().as_str(), "");
+    assert_eq!(
+        mime.to_string(),
+        "multipart/form-data; boundary=x; filename=\"\""
+    );
+
+    let mime: Mime = "text/plain; charset=\"\"".parse().unwrap();
+    assert_eq!(mime.get_param("charset").unwrap().as_str(), "");
+    assert_eq!(mime.type_(), mime::TEXT);
+    assert_eq!(mime.subtype(), mime::PLAIN);
+}
