@@ -219,7 +219,10 @@ fn params_from_str(
         'value: loop {
             if is_quoted {
                 match iter.next() {
-                    Some((i, b'"')) if i > start => {
+                    Some((i, b'"')) => {
+                        // A quoted-string may be empty (`param=""`), so the closing
+                        // quote is accepted even when it immediately follows the
+                        // opening one, leaving an empty value.
                         value = Indexed(start, i);
                         break 'value;
                     }
