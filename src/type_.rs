@@ -164,7 +164,7 @@ impl MediaType {
     /// assert!(params.next().is_none());
     /// ```
     #[inline]
-    pub fn params(&self) -> impl Iterator<Item = (&str, Value)> {
+    pub fn params(&self) -> impl Iterator<Item = (&'_ str, Value<'_>)> {
         crate::value::params(&self.mime)
     }
 
@@ -384,7 +384,7 @@ mod tests {
 
     #[test]
     fn test_parse_too_long() {
-        let mut source = vec![b'a'; ::std::u16::MAX as usize];
+        let mut source = vec![b'a'; u16::MAX as usize];
         source[5] = b'/';
 
         let mut s = String::from_utf8(source).unwrap();

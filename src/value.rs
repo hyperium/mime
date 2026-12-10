@@ -26,7 +26,7 @@ pub struct Value<'a> {
     ascii_case_insensitive: bool,
 }
 
-pub(crate) fn params(mime: &Mime) -> impl Iterator<Item = (&str, Value)> {
+pub(crate) fn params(mime: &Mime) -> impl Iterator<Item = (&'_ str, Value<'_>)> {
     mime.params().map(|(n, v)| {
         let value = Value::new(v).for_name(n);
         (n, value)
