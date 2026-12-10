@@ -199,7 +199,7 @@ impl MediaRange {
     /// assert!(params.next().is_none());
     /// ```
     #[inline]
-    pub fn params(&self) -> impl Iterator<Item = (&str, Value)> {
+    pub fn params(&self) -> impl Iterator<Item = (&'_ str, Value<'_>)> {
         crate::value::params(&self.mime)
     }
 

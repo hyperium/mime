@@ -53,7 +53,7 @@ use crate::{
 
 pub(crate) fn parse(opts: &Parser, src: impl Parse) -> Result<Mime, ParseError> {
     let s = src.as_str();
-    if s.len() > std::u16::MAX as usize {
+    if s.len() > u16::MAX as usize {
         return Err(ParseError::TooLong);
     }
 
