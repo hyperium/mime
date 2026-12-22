@@ -137,7 +137,7 @@ impl Mime {
     }
 
     #[inline]
-    pub fn params(&self) -> Params {
+    pub fn params(&self) -> Params<'_> {
         let inner = match self.params {
             ParamSource::Utf8(_) => ParamsInner::Utf8,
             ParamSource::One(_, a) => ParamsInner::Inlined(&self.source, Inline::One(a)),
@@ -256,7 +256,7 @@ impl fmt::Display for Mime {
 
 #[inline]
 fn as_u16(i: usize) -> u16 {
-    debug_assert!(i <= std::u16::MAX as usize, "as_u16 overflow");
+    debug_assert!(i <= u16::MAX as usize, "as_u16 overflow");
     i as u16
 }
 
