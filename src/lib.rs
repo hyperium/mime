@@ -116,6 +116,7 @@ impl Source {
 
 #[derive(Clone)]
 enum ParamSource {
+    // Index the end of the essence, before any whitespace preceding ';'.
     Utf8(usize),
     Custom(usize, Vec<(Indexed, Indexed)>),
     None,
@@ -153,9 +154,7 @@ impl Mime {
     /// ```
     #[inline]
     pub fn subtype<'a>(&'a self) -> Name<'a> {
-        let end = self
-            .plus
-            .unwrap_or_else(|| return self.semicolon().unwrap_or(self.source.as_ref().len()));
+        let end = self.plus.unwrap_or_else(|| self.essence_end());
         Name {
             source: &self.source.as_ref()[self.slash + 1..end],
             insensitive: true,
@@ -176,9 +175,8 @@ impl Mime {
     /// ```
     #[inline]
     pub fn suffix<'a>(&'a self) -> Option<Name<'a>> {
-        let end = self.semicolon().unwrap_or(self.source.as_ref().len());
         self.plus.map(|idx| Name {
-            source: &self.source.as_ref()[idx + 1..end],
+            source: &self.source.as_ref()[idx + 1..self.essence_end()],
             insensitive: true,
         })
     }
@@ -222,12 +220,9 @@ impl Mime {
     ///
     /// [essence]: https://mimesniff.spec.whatwg.org/#mime-type-essence
     pub fn essence_str(&self) -> &str {
-        let end = self.semicolon().unwrap_or(self.source.as_ref().len());
-
-        &self.source.as_ref()[..end]
+        &self.source.as_ref()[..self.essence_end()]
     }
 
-    #[cfg(test)]
     fn has_params(&self) -> bool {
         match self.params {
             ParamSource::None => false,
@@ -236,10 +231,10 @@ impl Mime {
     }
 
     #[inline]
-    fn semicolon(&self) -> Option<usize> {
+    fn essence_end(&self) -> usize {
         match self.params {
-            ParamSource::Utf8(i) | ParamSource::Custom(i, _) => Some(i),
-            ParamSource::None => None,
+            ParamSource::Utf8(i) | ParamSource::Custom(i, _) => i,
+            ParamSource::None => self.source.as_ref().len(),
         }
     }
 
@@ -266,7 +261,7 @@ fn mime_eq_str(mime: &Mime, s: &str) -> bool {
     if mime.source.as_ref() == s {
         return true;
     }
-    if mime.semicolon().is_none() {
+    if !mime.has_params() {
         return eq_ascii(mime.source.as_ref(), s);
     }
 
