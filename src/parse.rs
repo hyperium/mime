@@ -108,7 +108,7 @@ pub fn parse(s: &str) -> Result<Mime, ParseError> {
 
     let mut iter = s.bytes().enumerate();
     // toplevel
-    let mut start;
+    let start;
     let slash;
     loop {
         match iter.next() {
@@ -130,14 +130,33 @@ pub fn parse(s: &str) -> Result<Mime, ParseError> {
 
     // sublevel
     let mut plus = None;
-    loop {
+    let essence_end;
+    let semicolon;
+    'subtype: loop {
         match iter.next() {
             Some((i, b'+')) if i > start => {
                 plus = Some(i);
             }
             Some((i, b';')) if i > start => {
-                start = i;
+                essence_end = i;
+                semicolon = i;
                 break;
+            }
+            Some((i, c)) if i > start && (c == b' ' || c == b'\t') => {
+                // OWS is only valid before a semicolon. Report the first
+                // whitespace otherwise so MimeIter can split at that byte.
+                for (j, byte) in &mut iter {
+                    match byte {
+                        b' ' | b'\t' => continue,
+                        b';' => {
+                            essence_end = i;
+                            semicolon = j;
+                            break 'subtype;
+                        }
+                        _ => break,
+                    }
+                }
+                return Err(ParseError::InvalidToken { pos: i, byte: c });
             }
             Some((_, c)) if is_token(c) => (),
             None => {
@@ -158,16 +177,14 @@ pub fn parse(s: &str) -> Result<Mime, ParseError> {
     }
 
     // params
-    let params = params_from_str(s, &mut iter, start)?;
+    let params = params_from_str(s, &mut iter, essence_end, semicolon)?;
 
     let src = match params {
         ParamSource::Utf8(_) => s.to_ascii_lowercase(),
-        ParamSource::Custom(semicolon, ref indices) => {
-            lower_ascii_with_params(s, semicolon, indices)
-        }
+        ParamSource::Custom(_, ref indices) => lower_ascii_with_params(s, essence_end, indices),
         ParamSource::None => {
             // Chop off the empty list
-            s[..start].to_ascii_lowercase()
+            s[..essence_end].to_ascii_lowercase()
         }
     };
 
@@ -182,10 +199,10 @@ pub fn parse(s: &str) -> Result<Mime, ParseError> {
 fn params_from_str(
     s: &str,
     iter: &mut Enumerate<Bytes>,
-    mut start: usize,
+    essence_end: usize,
+    semicolon: usize,
 ) -> Result<ParamSource, ParseError> {
-    let semicolon = start;
-    start += 1;
+    let mut start = semicolon + 1;
     let mut params = ParamSource::None;
     'params: while start < s.len() {
         let name;
@@ -287,11 +304,11 @@ fn params_from_str(
         }
 
         match params {
-            ParamSource::Utf8(i) => {
-                let i = i + 2;
+            ParamSource::Utf8(_) => {
+                let i = semicolon + 2;
                 let charset = Indexed(i, "charset".len() + i);
                 let utf8 = Indexed(charset.1 + 1, charset.1 + "utf-8".len() + 1);
-                params = ParamSource::Custom(semicolon, vec![(charset, utf8), (name, value)]);
+                params = ParamSource::Custom(essence_end, vec![(charset, utf8), (name, value)]);
             }
             ParamSource::Custom(_, ref mut vec) => {
                 vec.push((name, value));
@@ -301,20 +318,20 @@ fn params_from_str(
                     // The compact form reconstructs fixed, unquoted offsets
                     // if another parameter follows. Quotes change those offsets.
                     if !is_quoted && UTF_8 == &s[value.0..value.1] {
-                        params = ParamSource::Utf8(semicolon);
+                        params = ParamSource::Utf8(essence_end);
                         continue 'params;
                     }
                 }
-                params = ParamSource::Custom(semicolon, vec![(name, value)]);
+                params = ParamSource::Custom(essence_end, vec![(name, value)]);
             }
         }
     }
     Ok(params)
 }
 
-fn lower_ascii_with_params(s: &str, semi: usize, params: &[(Indexed, Indexed)]) -> String {
+fn lower_ascii_with_params(s: &str, essence_end: usize, params: &[(Indexed, Indexed)]) -> String {
     let mut owned = s.to_owned();
-    owned[..semi].make_ascii_lowercase();
+    owned[..essence_end].make_ascii_lowercase();
 
     for &(ref name, ref value) in params {
         owned[name.0..name.1].make_ascii_lowercase();

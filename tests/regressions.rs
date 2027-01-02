@@ -52,6 +52,7 @@ fn equivalent_parameters_have_consistent_equality_hash_and_order() {
         ("a/b;p=x", "a/b; p=x"),
         ("a/b;p=x;q=y", "A/B; P=\"x\"; Q=\"y\""),
         ("text/plain; charset=utf-8", "TEXT/PLAIN; CHARSET=\"UTF-8\""),
+        ("text/plain; charset=utf-8", "text/plain ; charset=utf-8"),
         ("a/b; charset=utf-9", "a/b; CHARSET=\"UTF-9\""),
         ("a/b;p=\"x;y\";q=z", "a/b; p=\"x;y\"; q=\"z\""),
     ] {
@@ -75,6 +76,46 @@ fn equivalent_parameters_have_consistent_equality_hash_and_order() {
     let quoted: Mime = "text/plain; charset=\"UTF-8\"".parse().unwrap();
     assert_eq!(quoted, mime::TEXT_PLAIN_UTF_8);
     assert_eq!(hash(&quoted), hash(&mime::TEXT_PLAIN_UTF_8));
+}
+
+#[test]
+fn whitespace_before_parameter_separator() {
+    let plain: Mime = "text/plain ; charset=utf-8".parse().unwrap();
+    assert_eq!(plain, mime::TEXT_PLAIN_UTF_8);
+    assert_eq!(plain.subtype(), "plain");
+    assert_eq!(plain.essence_str(), "text/plain");
+    assert_eq!(plain.to_string(), "text/plain ; charset=utf-8");
+
+    let svg: Mime = "IMAGE/SVG+XML  \t; CHARSET=UTF-8; Foo=Bar".parse().unwrap();
+    assert_eq!(svg.essence_str(), "image/svg+xml");
+    assert_eq!(svg.subtype(), "svg");
+    assert_eq!(svg.suffix().unwrap(), "xml");
+    assert_eq!(svg.get_param("charset").unwrap(), "utf-8");
+    assert_eq!(svg.get_param("foo").unwrap(), "Bar");
+    assert_eq!(svg.to_string(), "image/svg+xml  \t; charset=utf-8; foo=Bar");
+
+    let empty: Mime = "text/plain\t;  ".parse().unwrap();
+    assert_eq!(empty, mime::TEXT_PLAIN);
+    assert_eq!(empty.to_string(), "text/plain");
+}
+
+#[test]
+fn subtype_whitespace_requires_a_separator() {
+    for input in &[
+        "text /plain; a=b",
+        "text/ plain; a=b",
+        "text/ ; a=b",
+        "text/pl ain; a=b",
+        "text/plain \t",
+        "text/plain \r\n; a=b",
+    ] {
+        assert!(input.parse::<Mime>().is_err(), "{:?}", input);
+    }
+
+    let mut iter = MimeIter::new("text/plain , image/svg+xml\t; foo=Bar");
+    assert_eq!(iter.next().unwrap().unwrap(), mime::TEXT_PLAIN);
+    assert_eq!(iter.next().unwrap().unwrap(), "image/svg+xml;foo=Bar");
+    assert_eq!(iter.next(), None);
 }
 
 #[test]
